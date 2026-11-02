@@ -4,7 +4,15 @@ FROM docker.io/library/archlinux:latest
 
 RUN pacman -Syu --noconfirm --needed \
       ca-certificates curl gnupg git ripgrep neovim wl-clipboard less procps-ng \
-      base-devel pkgconf python \
+      base-devel pkgconf python nodejs cargo rust alsa-lib \
+ && pacman -Scc --noconfirm
+
+# Graphics, for --gpu and --display: Mesa's OpenGL and Vulkan drivers for AMD
+# and Intel GPUs (NVIDIA's come from the host), libxkbcommon for Wayland apps,
+# and vulkaninfo and vkcube (vulkan-tools) to check that it all works. Remove
+# this if you don't use those options.
+RUN pacman -Syu --noconfirm --needed \
+      mesa vulkan-radeon vulkan-intel vulkan-icd-loader vulkan-tools libxkbcommon \
  && pacman -Scc --noconfirm
 
 RUN curl -fsSL https://claude.ai/install.sh | bash

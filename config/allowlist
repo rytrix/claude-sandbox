@@ -25,5 +25,5 @@
 #^registry\.npmjs\.org:443$
 #^pypi\.org:443$
 #^files\.pythonhosted\.org:443$
-#^crates\.io:443$
-#^(index|static)\.crates\.io:443$
+^crates\.io:443$
+^(index|static)\.crates\.io:443$

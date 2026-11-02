@@ -76,6 +76,52 @@ claude-sandbox run --resume     # e.g. arguments for claude
 Claude Code's auto-updater is disabled inside the sandbox; run
 `claude-sandbox build` to pull the latest version.
 
+### GPU and windows
+
+The sandbox has no GPU and no display by default. Two options, given before
+`run` or `shell`, add them:
+
+```sh
+claude-sandbox --gpu --display run
+```
+
+| Option      | Description                                                                |
+| ----------- | -------------------------------------------------------------------------- |
+| `--gpu`     | Pass the host's GPU through (`/dev/dri`, plus `/dev/kfd` for AMD compute)  |
+| `--display` | Let apps in the sandbox open windows on your Wayland desktop               |
+
+The image includes Mesa's OpenGL and Vulkan drivers for AMD and Intel GPUs. To
+check that it all works, list the GPU, then open a spinning cube:
+
+```sh
+claude-sandbox --gpu shell -c 'vulkaninfo --summary'
+claude-sandbox --gpu --display shell -c 'vkcube --wsi wayland'
+```
+
+On NVIDIA, the driver's libraries have to match the host's kernel module, so
+they come from the host through
+[CDI](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html)
+instead. Install `nvidia-container-toolkit` and generate its CDI spec (again
+after driver updates):
+
+```sh
+sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+```
+
+`--display` only supports Wayland. Any X11 client can read the keystrokes of,
+and type into, every other X11 window, which would make escaping the sandbox
+easy. Apps that can use either need to use Wayland: in the sandbox,
+`WAYLAND_DISPLAY` is set and `DISPLAY` is not.
+
+Both options give up some isolation, so only use them when you need them:
+
+- With `--display`, apps in the sandbox can read and change your clipboard.
+  Compositors that offer privileged protocols to every app, such as Sway and
+  Hyprland, also let them capture the screen and type into other windows,
+  including a terminal outside the sandbox.
+- With `--gpu`, the sandbox can reach the GPU driver in your kernel, a large
+  attack surface.
+
 ### Checking the isolation
 
 `claude-sandbox test` starts a sandbox container and verifies from inside it that:

@@ -15,6 +15,11 @@
 //	claude-sandbox clean                  remove the containers, network and images
 //	claude-sandbox help                   show this help
 //
+// Options, given before run or shell (e.g. claude-sandbox --gpu --display run):
+//
+//	--gpu       pass the host's GPU through (/dev/dri, or NVIDIA's through CDI)
+//	--display   let apps in the sandbox open windows on your Wayland desktop
+//
 // Config:  config/ in this repository (Containerfiles, allowlist, tinyproxy.conf),
 //
 //	embedded at build time. After editing it, rebuild claude-sandbox; the
@@ -43,9 +48,10 @@ const (
 )
 
 type config struct {
-	Home    string // your real home directory (never mounted)
-	BoxHome string // the sandbox's persistent home, mounted at Home
-	Workdir string // the current directory, mounted at the same path
+	Home    string   // your real home directory (never mounted)
+	BoxHome string   // the sandbox's persistent home, mounted at Home
+	Workdir string   // the current directory, mounted at the same path
+	Extra   []string // podman options for what --gpu and --display share
 
 	Files map[string][]byte // the embedded config files, rendered
 }
@@ -94,6 +100,10 @@ const usageText = `Usage:
   claude-sandbox clean                  remove the containers, network and images
   claude-sandbox help                   show this help
 
+Options, given before run or shell (e.g. claude-sandbox --gpu --display run):
+  --gpu       pass the host's GPU through (/dev/dri, or NVIDIA's through CDI)
+  --display   let apps in the sandbox open windows on your Wayland desktop
+
 Info:
   Only the current directory gets mounted. The sandbox home is kept in
   $XDG_DATA_HOME/claude-sandbox/home (default ~/.local/share/claude-sandbox/home).
@@ -103,7 +113,31 @@ func usage() {
 	fmt.Print(usageText)
 }
 
+// options are the flags given before the command.
+type options struct {
+	GPU     bool // --gpu: pass the host's GPUs through
+	Display bool // --display: share the host's Wayland display
+}
+
+// parseOptions splits the options off the front of args. Everything from the
+// command on is left alone, since run and shell pass their args through.
+func parseOptions(args []string) (options, []string) {
+	var opts options
+	for ; len(args) > 0; args = args[1:] {
+		switch args[0] {
+		case "--gpu":
+			opts.GPU = true
+		case "--display":
+			opts.Display = true
+		default:
+			return opts, args
+		}
+	}
+	return opts, args
+}
+
 func run(args []string) error {
+	opts, args := parseOptions(args)
 	cmd := ""
 	if len(args) > 0 {
 		cmd = args[0]
@@ -148,6 +182,9 @@ func run(args []string) error {
 
 	// The other commands all run a sandbox container in the current directory.
 	if err := checkWorkdir(c); err != nil {
+		return err
+	}
+	if c.Extra, err = optionArgs(opts); err != nil {
 		return err
 	}
 	if err := prepare(c); err != nil {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,7 +30,7 @@ func resolvePath(p string) string {
 
 // boxArgs returns the `podman run` options shared by every sandbox container.
 func boxArgs(c config) []string {
-	return []string{
+	args := []string{
 		"--hostname", "claude-sandbox",
 		"--network", netName,
 		"--userns=keep-id",
@@ -53,6 +54,74 @@ func boxArgs(c config) []string {
 		"-v", c.Workdir + ":" + c.Workdir,
 		"-w", c.Workdir,
 	}
+	return append(args, c.Extra...)
+}
+
+// optionArgs returns the podman options that --gpu and --display add.
+func optionArgs(opts options) ([]string, error) {
+	var args []string
+	if opts.GPU {
+		gpu, err := gpuArgs()
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, gpu...)
+	}
+	if opts.Display {
+		display, err := waylandArgs()
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, display...)
+	}
+	return args, nil
+}
+
+// gpuArgs returns the podman options that pass the host's GPUs through.
+func gpuArgs() ([]string, error) {
+	if _, err := os.Stat("/dev/nvidiactl"); err == nil {
+		// NVIDIA's libraries must match the host's kernel module, so they
+		// come from the host through CDI, along with the devices.
+		return []string{"--device", "nvidia.com/gpu=all"}, nil
+	}
+	var args []string
+	// /dev/dri for graphics (Mesa), /dev/kfd for AMD compute (ROCm).
+	for _, dev := range []string{"/dev/dri", "/dev/kfd"} {
+		if _, err := os.Stat(dev); err == nil {
+			args = append(args, "--device", dev)
+		}
+	}
+	if args == nil {
+		return nil, errors.New("--gpu: no GPU found (there is no /dev/dri)")
+	}
+	return args, nil
+}
+
+// waylandArgs returns the podman options that share the host's Wayland
+// display: its socket, in a runtime directory of the sandbox's own. X11 is
+// left out on purpose, since any X11 client can snoop on and type into every
+// other X11 window.
+func waylandArgs() ([]string, error) {
+	socket := os.Getenv("WAYLAND_DISPLAY")
+	if socket == "" {
+		return nil, errors.New("--display: WAYLAND_DISPLAY is not set (only Wayland is supported)")
+	}
+	if !filepath.IsAbs(socket) {
+		socket = filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), socket)
+	}
+	if fi, err := os.Stat(socket); err != nil || fi.Mode()&os.ModeSocket == 0 {
+		return nil, fmt.Errorf("--display: no Wayland socket at %s", socket)
+	}
+	// The runtime directory is a tmpfs owned by you (U=true), as apps write
+	// there too; podman would create a root-owned one for the socket alone.
+	runtimeDir := fmt.Sprintf("/run/user/%d", os.Getuid())
+	return []string{
+		"--mount", "type=tmpfs,destination=" + runtimeDir + ",tmpfs-mode=0700,U=true",
+		"-v", socket + ":" + runtimeDir + "/wayland-0",
+		"-e", "XDG_RUNTIME_DIR=" + runtimeDir,
+		"-e", "WAYLAND_DISPLAY=wayland-0",
+		"-e", "XDG_SESSION_TYPE=wayland",
+	}, nil
 }
 
 // execBox replaces this process with a sandbox container running command.

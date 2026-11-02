@@ -1,7 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"net"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -27,6 +30,51 @@ func TestCheckWorkdir(t *testing.T) {
 		err := checkWorkdir(config{Home: home, Workdir: tc.workdir})
 		if (err == nil) != tc.ok {
 			t.Errorf("checkWorkdir(%q) = %v, want ok=%v", tc.workdir, err, tc.ok)
+		}
+	}
+}
+
+func TestParseOptions(t *testing.T) {
+	for _, tc := range []struct {
+		args     []string
+		wantOpts options
+		wantArgs []string
+	}{
+		{[]string{"run"}, options{}, []string{"run"}},
+		{[]string{"--gpu", "shell"}, options{GPU: true}, []string{"shell"}},
+		// Options after the command are left for claude.
+		{[]string{"--display", "--gpu", "run", "--gpu", "-p", "hi"}, options{GPU: true, Display: true}, []string{"run", "--gpu", "-p", "hi"}},
+		{nil, options{}, nil},
+	} {
+		opts, args := parseOptions(tc.args)
+		if opts != tc.wantOpts || !slices.Equal(args, tc.wantArgs) {
+			t.Errorf("parseOptions(%q) = %+v, %q; want %+v, %q", tc.args, opts, args, tc.wantOpts, tc.wantArgs)
+		}
+	}
+}
+
+func TestWaylandArgs(t *testing.T) {
+	dir := t.TempDir()
+	socket := filepath.Join(dir, "wayland-1")
+	l, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+
+	mount := fmt.Sprintf("%s:/run/user/%d/wayland-0", socket, os.Getuid())
+	for _, display := range []string{"wayland-1", socket} {
+		t.Setenv("WAYLAND_DISPLAY", display)
+		args, err := waylandArgs()
+		if err != nil || !slices.Contains(args, mount) {
+			t.Errorf("WAYLAND_DISPLAY=%s: waylandArgs() = %q, %v; want it to mount %s", display, args, err, mount)
+		}
+	}
+	for _, display := range []string{"", "wayland-9"} {
+		t.Setenv("WAYLAND_DISPLAY", display)
+		if args, err := waylandArgs(); err == nil {
+			t.Errorf("WAYLAND_DISPLAY=%q: waylandArgs() = %q; want an error", display, args)
 		}
 	}
 }
