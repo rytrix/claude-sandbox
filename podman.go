@@ -62,7 +62,7 @@ type image struct {
 
 var (
 	proxyImage = image{"localhost/claude-sandbox-proxy", []string{"proxy.Containerfile", "tinyproxy.conf", "allowlist"}}
-	boxImage   = image{"localhost/claude-sandbox", []string{"Containerfile"}}
+	boxImage   = image{"localhost/claude-sandbox", []string{"Containerfile", "packages.txt"}}
 )
 
 // buildImage builds img from the embedded files, labelled with their hash.

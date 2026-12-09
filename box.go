@@ -45,7 +45,6 @@ func boxArgs(c config) []string {
 		"-e", "HTTPS_PROXY=" + proxyURL, "-e", "https_proxy=" + proxyURL,
 		"-e", "HTTP_PROXY=" + proxyURL, "-e", "http_proxy=" + proxyURL,
 		"-e", "NO_PROXY=localhost,127.0.0.1", "-e", "no_proxy=localhost,127.0.0.1",
-		"-e", "DISABLE_AUTOUPDATER=1",
 		// Not CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC or DISABLE_TELEMETRY:
 		// they also turn off feature-flag fetching, which hides commands
 		// such as /usage.

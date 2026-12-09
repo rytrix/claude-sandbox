@@ -7,15 +7,15 @@
 //
 // Usage:
 //
-//	claude-sandbox run [claude args...]   start Claude Code in $PWD (args pass through)
-//	claude-sandbox shell [args...]        open a bash shell in the same sandbox
+//	claude-sandbox                        open a bash shell in the sandbox in $PWD
+//	claude-sandbox shell [bash args...]   the same, with arguments for bash
 //	claude-sandbox build                  rebuild both images, e.g. to update Claude Code
 //	claude-sandbox logs                   follow the proxy log (shows refused domains)
 //	claude-sandbox test                   check that the network isolation works
 //	claude-sandbox clean                  remove the containers, network and images
 //	claude-sandbox help                   show this help
 //
-// Options, given before run or shell (e.g. claude-sandbox --gpu --display run):
+// Options, given before the command (e.g. claude-sandbox --gpu --display shell):
 //
 //	--gpu       pass the host's GPU through (/dev/dri, or NVIDIA's through CDI)
 //	--display   let apps in the sandbox open windows on your Wayland desktop
@@ -92,15 +92,15 @@ func main() {
 }
 
 const usageText = `Usage:
-  claude-sandbox run [claude args...]   start Claude Code in $PWD (args pass through)
-  claude-sandbox shell [args...]        open a bash shell in the same sandbox
-  claude-sandbox build                  rebuild both images, e.g. to update Claude Code
+  claude-sandbox                        open a bash shell in the sandbox in $PWD
+  claude-sandbox shell [bash args...]   the same, with arguments for bash
+  claude-sandbox build                  rebuild both images
   claude-sandbox logs                   follow the proxy log (shows refused domains)
   claude-sandbox test                   check that the network isolation works
   claude-sandbox clean                  remove the containers, network and images
   claude-sandbox help                   show this help
 
-Options, given before run or shell (e.g. claude-sandbox --gpu --display run):
+Options, given before the command (e.g. claude-sandbox --gpu --display shell):
   --gpu       pass the host's GPU through (/dev/dri, or NVIDIA's through CDI)
   --display   let apps in the sandbox open windows on your Wayland desktop
 
@@ -120,7 +120,7 @@ type options struct {
 }
 
 // parseOptions splits the options off the front of args. Everything from the
-// command on is left alone, since run and shell pass their args through.
+// command on is left alone, since shell passes its args through to bash.
 func parseOptions(args []string) (options, []string) {
 	var opts options
 	for ; len(args) > 0; args = args[1:] {
@@ -138,15 +138,15 @@ func parseOptions(args []string) (options, []string) {
 
 func run(args []string) error {
 	opts, args := parseOptions(args)
-	cmd := ""
+	cmd := "shell"
 	if len(args) > 0 {
 		cmd = args[0]
 	}
 	switch cmd {
-	case "", "help", "-h", "--help":
+	case "help", "-h", "--help":
 		usage()
 		return nil
-	case "run", "shell", "build", "logs", "test", "clean":
+	case "shell", "build", "logs", "test", "clean":
 	default:
 		return fmt.Errorf("unknown command %q (see 'claude-sandbox help')", cmd)
 	}
@@ -194,9 +194,11 @@ func run(args []string) error {
 	case "test":
 		return selfTest(c)
 	case "shell":
-		return execBox(c, append([]string{"bash"}, args[1:]...))
-	case "run":
-		return execBox(c, append([]string{"claude"}, args[1:]...))
+		var bashArgs []string
+		if len(args) > 1 {
+			bashArgs = args[1:]
+		}
+		return execBox(c, append([]string{"bash"}, bashArgs...))
 	default:
 		return fmt.Errorf("unimplemented command %q, this is a bug", cmd)
 	}

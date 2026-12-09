@@ -40,10 +40,10 @@ func TestParseOptions(t *testing.T) {
 		wantOpts options
 		wantArgs []string
 	}{
-		{[]string{"run"}, options{}, []string{"run"}},
+		{[]string{"shell"}, options{}, []string{"shell"}},
 		{[]string{"--gpu", "shell"}, options{GPU: true}, []string{"shell"}},
-		// Options after the command are left for claude.
-		{[]string{"--display", "--gpu", "run", "--gpu", "-p", "hi"}, options{GPU: true, Display: true}, []string{"run", "--gpu", "-p", "hi"}},
+		// Options after the command are left for bash.
+		{[]string{"--display", "--gpu", "shell", "--gpu", "-c", "hi"}, options{GPU: true, Display: true}, []string{"shell", "--gpu", "-c", "hi"}},
 		{nil, options{}, nil},
 	} {
 		opts, args := parseOptions(tc.args)

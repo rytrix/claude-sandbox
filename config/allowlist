@@ -15,7 +15,7 @@
 # Docs lookups by the built-in guide agent
 ^code\.claude\.com:443$
 # Connectors from your claude.ai account
-^mcp-proxy\.anthropic\.com:443$
+# ^mcp-proxy\.anthropic\.com:443$
 # Plugin executables
 ^downloads\.claude\.ai:443$
 # Plugin marketplaces on GitHub. Note: this also opens all of github.com.

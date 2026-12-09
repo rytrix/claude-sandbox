@@ -1,20 +1,15 @@
-# The sandbox image. Add your own toolchains here, then rebuild claude-sandbox
-# (go build); the image is rebuilt on its next run.
+# The sandbox image. Arch packages go in packages.txt; add anything else here.
+# Then rebuild claude-sandbox (go build); the image is rebuilt on its next run.
 FROM docker.io/library/archlinux:latest
 
-RUN pacman -Syu --noconfirm --needed \
-      ca-certificates curl gnupg git ripgrep neovim wl-clipboard less procps-ng \
-      base-devel pkgconf python nodejs cargo rust alsa-lib \
- && pacman -Scc --noconfirm
+# Install the packages listed in packages.txt in one transaction. sed strips
+# comments and blank lines, and pacman reads the names from stdin (the -).
+COPY packages.txt /tmp/packages.txt
+RUN sed -e 's/#.*//' -e '/^[[:space:]]*$/d' /tmp/packages.txt \
+  | pacman -Syu --noconfirm --needed - \
+ && pacman -Scc --noconfirm \
+ && rm /tmp/packages.txt
 
-# Graphics, for --gpu and --display: Mesa's OpenGL and Vulkan drivers for AMD
-# and Intel GPUs (NVIDIA's come from the host), libxkbcommon for Wayland apps,
-# and vulkaninfo and vkcube (vulkan-tools) to check that it all works. Remove
-# this if you don't use those options.
-RUN pacman -Syu --noconfirm --needed \
-      mesa vulkan-radeon vulkan-intel vulkan-icd-loader vulkan-tools libxkbcommon \
- && pacman -Scc --noconfirm
+# RUN curl -fsSL https://claude.ai/install.sh | bash
 
-RUN curl -fsSL https://claude.ai/install.sh | bash
-
-RUN cp -L /root/.local/bin/claude /usr/local/bin/claude
+# RUN cp -L /root/.local/bin/claude /usr/local/bin/claude

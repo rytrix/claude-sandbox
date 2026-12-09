@@ -55,34 +55,37 @@ the first time you run `claude-sandbox`.
 
 ## Usage
 
-Run it from the project directory you want Claude Code to work on:
+Run it from the project directory you want to work on. It opens a bash shell
+in the sandbox, where you start Claude Code (or any other tool you've installed):
 
 ```sh
 cd ~/src/my-project
-claude-sandbox run              # start Claude Code; any further arguments pass through
-claude-sandbox run --resume     # e.g. arguments for claude
+claude-sandbox                  # open a shell in the sandbox
+claude-sandbox shell -c claude  # or run one command in it
 ```
 
-| Command                    | Description                                              |
-| -------------------------- | -------------------------------------------------------- |
-| `claude-sandbox run [args...]` | Start Claude Code in the current directory               |
-| `claude-sandbox shell [args]`  | Open a bash shell in the same sandbox                    |
+| Command                        | Description                                              |
+| ------------------------------ | -------------------------------------------------------- |
+| `claude-sandbox`               | Open a bash shell in the sandbox in the current directory |
+| `claude-sandbox shell [args]`  | The same, with arguments for bash                        |
 | `claude-sandbox build`         | Rebuild both images, e.g. to update Claude Code          |
 | `claude-sandbox logs`          | Follow the proxy log (shows refused domains)             |
 | `claude-sandbox test`          | Check that the network isolation works                   |
 | `claude-sandbox clean`         | Remove the containers, network and images                |
 | `claude-sandbox help`          | Show the usage                                           |
 
-Claude Code's auto-updater is disabled inside the sandbox; run
-`claude-sandbox build` to pull the latest version.
+Tools you install as a user (e.g. with Claude Code's native installer) live
+in the sandbox home, so they survive image rebuilds and can update themselves,
+as long as the hosts they update from are in the allowlist (for Claude Code,
+`downloads.claude.ai`).
 
 ### GPU and windows
 
 The sandbox has no GPU and no display by default. Two options, given before
-`run` or `shell`, add them:
+the command, add them:
 
 ```sh
-claude-sandbox --gpu --display run
+claude-sandbox --gpu --display
 ```
 
 | Option      | Description                                                                |
@@ -143,6 +146,7 @@ All configuration lives in [`config/`](config/). After editing any of it, run
 | ----------------------------------------------------- | ----------------------------------------------- |
 | [`config/allowlist`](config/allowlist)                | Domains the sandbox may reach over HTTPS        |
 | [`config/Containerfile`](config/Containerfile)        | The sandbox image (Arch Linux + Claude Code)    |
+| [`config/packages.txt`](config/packages.txt)          | Arch packages installed in the sandbox image    |
 | [`config/proxy.Containerfile`](config/proxy.Containerfile) | The proxy image (Alpine + tinyproxy)       |
 | [`config/tinyproxy.conf.tmpl`](config/tinyproxy.conf.tmpl) | tinyproxy configuration (Go template)      |
 
@@ -164,12 +168,17 @@ refused.
 ### Adding tools to the sandbox
 
 The sandbox image is based on Arch Linux with git, ripgrep, neovim, Python and
-`base-devel`. Add the toolchains your projects need to
-[`config/Containerfile`](config/Containerfile), for example:
+`base-devel`. Add the packages your projects need to
+[`config/packages.txt`](config/packages.txt), one per line; `#` starts a
+comment:
 
-```dockerfile
-RUN pacman -S --noconfirm --needed go rust nodejs npm && pacman -Scc --noconfirm
 ```
+# Go
+go
+```
+
+Anything that isn't a pacman package goes in
+[`config/Containerfile`](config/Containerfile).
 
 ## Development
 

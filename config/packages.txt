@@ -1,0 +1,42 @@
+# Arch packages installed in the sandbox image, one or more per line. Anything
+# after a # is ignored, as are blank lines. Apply changes by rebuilding
+# claude-sandbox (go build); the image is rebuilt on its next run.
+
+# Tools
+ca-certificates
+curl
+gnupg
+git
+ripgrep
+neovim
+wl-clipboard
+less
+procps-ng
+base-devel
+pkgconf
+python
+nodejs
+cargo
+rust
+cmake
+ninja
+clang
+alsa-lib
+rust-wasm
+wasm-bindgen
+binaryen
+
+# AI
+opencode
+opencode-desktop
+
+# Graphics, for --gpu and --display: Mesa's OpenGL and Vulkan drivers for AMD
+# and Intel GPUs (NVIDIA's come from the host), libxkbcommon for Wayland apps,
+# and vulkaninfo and vkcube (vulkan-tools) to check that it all works. Remove
+# these if you don't use those options.
+mesa
+vulkan-radeon
+vulkan-intel
+vulkan-icd-loader
+vulkan-tools
+libxkbcommon
