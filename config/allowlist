@@ -21,6 +21,19 @@
 # Plugin marketplaces on GitHub. Note: this also opens all of github.com.
 # ^github\.com:443$
 
+# --- Google Antigravity -----------------------------------------------------
+# Gemini (and Antigravity's Claude) models through a Google account, e.g. with
+# opencode's antigravity auth plugin. The models are served by Cloud Code:
+# production, plus the "daily" hosts that Antigravity and the plugin default to.
+^cloudcode-pa\.googleapis\.com:443$
+^daily-cloudcode-pa\.googleapis\.com:443$
+^daily-cloudcode-pa\.sandbox\.googleapis\.com:443$
+# Google sign-in: the token exchange and refresh, and the account's email.
+# The login page itself (accounts.google.com) opens in your browser on the host.
+# Note: www.googleapis.com also fronts other Google APIs, such as Drive uploads.
+^oauth2\.googleapis\.com:443$
+^www\.googleapis\.com:443$
+
 # --- Package registries: uncomment what your projects need ------------------
 #^registry\.npmjs\.org:443$
 #^pypi\.org:443$

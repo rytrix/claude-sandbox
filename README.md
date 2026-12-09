@@ -161,9 +161,28 @@ example, `api.anthropic.com.evil.com` can't slip through:
 ```
 
 The allowlist ships with the hosts Claude Code needs, some optional Anthropic
-hosts, and commented-out entries for common package registries (npm, PyPI).
-`crates.io` is enabled. Use `claude-sandbox logs` to see which domains are being
-refused.
+hosts, the Google Antigravity hosts, and commented-out entries for common
+package registries (npm, PyPI). `crates.io` is enabled. Use
+`claude-sandbox logs` to see which domains are being refused.
+
+#### Google Antigravity
+
+The Antigravity section lets tools in the sandbox (e.g. opencode with an
+Antigravity auth plugin) use Gemini models through your Google account. It
+allows:
+
+- the Cloud Code hosts that serve the models: `cloudcode-pa.googleapis.com`
+  and the `daily-cloudcode-pa` hosts that Antigravity uses by default
+- `oauth2.googleapis.com`, to get and refresh tokens
+- `www.googleapis.com`, to look up the account's email
+
+You sign in through the browser on your host; the sandbox never needs
+`accounts.google.com`. The sign-in sends the browser back to a `localhost`
+port in the sandbox, which the host can't reach, so use the tool's option to
+paste the redirect URL by hand (opencode's plugin offers one). Be aware that
+`www.googleapis.com` also serves other Google APIs, so a compromised agent
+could, for example, upload data to a Google Drive it has a token for. Comment
+the section out if you don't use it.
 
 ### Adding tools to the sandbox
 
