@@ -37,6 +37,12 @@
 ^daily-cloudcode-pa\.googleapis\.com:443$
 ^daily-cloudcode-pa\.sandbox\.googleapis\.com:443$
 ^antigravity\.google:443$
+# The Antigravity CLI installer and self-updater, and the bucket they download
+# the binary from. The allowlist matches host:port only, so
+# storage.googleapis.com opens every Google Cloud Storage bucket. Comment these
+# two out if you don't use the CLI.
+^antigravity-cli-auto-updater-974169037036\.us-central1\.run\.app:443$
+^storage\.googleapis\.com:443$
 # Google sign-in: the token exchange and refresh, and the account's email.
 # The login page itself (accounts.google.com) opens in your browser on the host.
 # Note: www.googleapis.com also fronts other Google APIs, such as Drive uploads.

@@ -175,14 +175,17 @@ allows:
   and the `daily-cloudcode-pa` hosts that Antigravity uses by default
 - `oauth2.googleapis.com`, to get and refresh tokens
 - `www.googleapis.com`, to look up the account's email
+- `antigravity.google` and the CLI's updater host, plus
+  `storage.googleapis.com` for its binary, if you install the Antigravity CLI
 
 You sign in through the browser on your host; the sandbox never needs
 `accounts.google.com`. The sign-in sends the browser back to a `localhost`
 port in the sandbox, which the host can't reach, so use the tool's option to
 paste the redirect URL by hand (opencode's plugin offers one). Be aware that
-`www.googleapis.com` also serves other Google APIs, so a compromised agent
-could, for example, upload data to a Google Drive it has a token for. Comment
-the section out if you don't use it.
+`storage.googleapis.com` fronts every Cloud Storage bucket, not just
+Antigravity's, and `www.googleapis.com` also serves other Google APIs, so a
+compromised agent could read or write data it has credentials for. Comment the
+section out if you don't use it.
 
 ### Adding tools to the sandbox
 
