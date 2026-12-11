@@ -21,6 +21,14 @@
 # Plugin marketplaces on GitHub. Note: this also opens all of github.com.
 # ^github\.com:443$
 
+# --- OpenCode ---------------------------------------------------------------
+# opencode itself: the model catalog, and its own site for sign-in, the
+# Console/Go inference endpoints and self-updates. Model providers (Anthropic,
+# Google, ...) are allowed by their own sections.
+^models\.dev:443$
+^models\.opencode\.ai:443$
+^opencode\.ai:443$
+
 # --- Google Antigravity -----------------------------------------------------
 # Gemini (and Antigravity's Claude) models through a Google account, e.g. with
 # opencode's antigravity auth plugin. The models are served by Cloud Code:
@@ -28,6 +36,7 @@
 ^cloudcode-pa\.googleapis\.com:443$
 ^daily-cloudcode-pa\.googleapis\.com:443$
 ^daily-cloudcode-pa\.sandbox\.googleapis\.com:443$
+^antigravity\.google:443$
 # Google sign-in: the token exchange and refresh, and the account's email.
 # The login page itself (accounts.google.com) opens in your browser on the host.
 # Note: www.googleapis.com also fronts other Google APIs, such as Drive uploads.

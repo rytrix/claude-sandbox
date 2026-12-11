@@ -161,8 +161,8 @@ example, `api.anthropic.com.evil.com` can't slip through:
 ```
 
 The allowlist ships with the hosts Claude Code needs, some optional Anthropic
-hosts, the Google Antigravity hosts, and commented-out entries for common
-package registries (npm, PyPI). `crates.io` is enabled. Use
+hosts, OpenCode's own hosts, the Google Antigravity hosts, and commented-out
+entries for common package registries (npm, PyPI). `crates.io` is enabled. Use
 `claude-sandbox logs` to see which domains are being refused.
 
 #### Google Antigravity
