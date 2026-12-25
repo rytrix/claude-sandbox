@@ -23,10 +23,15 @@ func podman(args ...string) error {
 // podmanOutput runs a podman command and returns its stdout. On failure, the
 // error includes what podman printed to stderr.
 func podmanOutput(args ...string) ([]byte, error) {
-	out, err := exec.Command("podman", args...).Output()
+	return commandOutput(append([]string{"podman"}, args...))
+}
+
+// commandOutput is podmanOutput for a whole command, such as stage.command's.
+func commandOutput(command []string) ([]byte, error) {
+	out, err := exec.Command(command[0], command[1:]...).Output()
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		return out, fmt.Errorf("podman %s: %s", strings.Join(args, " "), bytes.TrimSpace(exitErr.Stderr))
+		return out, fmt.Errorf("%s: %s", strings.Join(command, " "), bytes.TrimSpace(exitErr.Stderr))
 	}
 	return out, err
 }
@@ -40,11 +45,16 @@ func podmanSucceeds(args ...string) bool {
 // execPodman replaces this process with podman, so it gets the terminal and
 // signals directly and its exit status becomes ours.
 func execPodman(args ...string) error {
-	path, err := exec.LookPath("podman")
+	return execCommand(append([]string{"podman"}, args...))
+}
+
+// execCommand is execPodman for a whole command, such as stage.command's.
+func execCommand(command []string) error {
+	path, err := exec.LookPath(command[0])
 	if err != nil {
 		return err
 	}
-	return syscall.Exec(path, append([]string{"podman"}, args...), os.Environ())
+	return syscall.Exec(path, command, os.Environ())
 }
 
 // ---------------------------------------------------------------------------

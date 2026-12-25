@@ -57,6 +57,9 @@ type config struct {
 	ConfigDir string   // where the config files are (never mounted)
 	Extra     []string // podman options for what --gpu and --display share
 
+	WorkdirArgs []string // podman options that mount Workdir
+	Stage       *stage   // set if Workdir is on a FUSE mount (see fuse.go)
+
 	Options options           // from settings.conf and the flags
 	Files   map[string][]byte // the config files, rendered
 }
@@ -195,6 +198,9 @@ func run(args []string) error {
 		fmt.Fprintln(os.Stderr, "claude-sandbox: the firewall is off, the sandbox has unrestricted network access")
 	}
 	if err := prepare(c); err != nil {
+		return err
+	}
+	if c.WorkdirArgs, c.Stage, err = workdirMount(c); err != nil {
 		return err
 	}
 	switch cmd {

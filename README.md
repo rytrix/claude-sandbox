@@ -126,6 +126,30 @@ Both options give up some isolation, so only use them when you need them:
 - With `--gpu`, the sandbox can reach the GPU driver in your kernel, a large
   attack surface.
 
+### Remote projects with sshfs
+
+To work on files on another machine, mount them on the host with
+[sshfs](https://github.com/libfuse/sshfs) and run `claude-sandbox` in the mount, or
+in any directory in it:
+
+```sh
+mkdir -p ~/remote/my-project
+sshfs me@server:src/my-project ~/remote/my-project
+cd ~/remote/my-project
+claude-sandbox
+```
+
+SSH runs on the host only: the sandbox sees the files, but not your SSH keys,
+and can't connect to the server itself. Commands also run in the sandbox, not on
+the server. A directory with sshfs mounts somewhere inside it works too, as long
+as they are mounted before the sandbox starts.
+
+No mount options are needed. Other FUSE filesystems (e.g. rclone) work the same
+way. The one exception is a mount directly below `/`, such as `/remote`, which
+needs `-o allow_other` (and `user_allow_other` in `/etc/fuse.conf`). For mounts
+outside your home, the sandbox sees the parent directory as read-only and
+otherwise empty.
+
 ### Checking the isolation
 
 `claude-sandbox test` starts a sandbox container and verifies from inside it that:

@@ -61,9 +61,9 @@ func boxArgs(c config) []string {
 		// such as /usage.
 		"-e", "DISABLE_ERROR_REPORTING=1",
 		"-v", c.BoxHome + ":" + c.Home,
-		"-v", c.Workdir + ":" + c.Workdir,
 		"-w", c.Workdir,
 	}
+	args = append(args, c.WorkdirArgs...)
 	args = append(args, networkArgs(c.Options)...)
 	return append(args, c.Extra...)
 }
@@ -159,7 +159,7 @@ func execBox(c config, command []string) error {
 	}
 	args = append(args, boxArgs(c)...)
 	args = append(args, boxImage.Name)
-	return execPodman(append(args, command...)...)
+	return execCommand(c.Stage.command(append(args, command...)...))
 }
 
 // isTerminal reports whether f is a terminal (strictly, a character device).
@@ -178,7 +178,7 @@ func selfTest(c config) error {
 	// The container sleeps for a limited time, so --rm cleans it up even if
 	// claude-sandbox is interrupted before its own cleanup runs.
 	args := append([]string{"run", "-d", "--rm"}, boxArgs(c)...)
-	out, err := podmanOutput(append(args, boxImage.Name, "sleep", "120")...)
+	out, err := commandOutput(c.Stage.command(append(args, boxImage.Name, "sleep", "120")...))
 	if err != nil {
 		return err
 	}
