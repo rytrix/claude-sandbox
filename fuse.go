@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // Support for working in an sshfs (or other FUSE) mount.
@@ -48,6 +49,13 @@ func workdirMount(c config) ([]string, *stage, error) {
 		return nil, nil, err
 	}
 	if !onPrivateFuse(string(mounts), resolvePath(c.Workdir)) {
+		// Podman would create the directories that lead to the mount as the
+		// container's root, and apps couldn't write to e.g. ~/Documents.
+		if rel, ok := belowHome(c); ok {
+			if _, err := mkdirBelow(c.BoxHome, rel); err != nil {
+				return nil, nil, err
+			}
+		}
 		return []string{"-v", c.Workdir + ":" + c.Workdir}, nil, nil
 	}
 	return stageWorkdir(c)
@@ -60,7 +68,7 @@ func workdirMount(c config) ([]string, *stage, error) {
 func stageWorkdir(c config) ([]string, *stage, error) {
 	root, rel := c.BoxHome, ""
 	var args []string
-	if below, ok := strings.CutPrefix(c.Workdir, strings.TrimSuffix(c.Home, "/")+"/"); ok {
+	if below, ok := belowHome(c); ok {
 		rel = below
 	} else {
 		parent := filepath.Dir(c.Workdir)
@@ -80,26 +88,35 @@ func stageWorkdir(c config) ([]string, *stage, error) {
 	return args, &stage{Source: c.Workdir, Target: target}, nil
 }
 
+// belowHome returns the working directory relative to your home, if it is in it.
+func belowHome(c config) (string, bool) {
+	return strings.CutPrefix(c.Workdir, strings.TrimSuffix(c.Home, "/")+"/")
+}
+
 // mkdirBelow creates the directory rel below root and returns its path. It
+// makes you the owner of directories on the way that podman created as the
+// container's root (as it did for mounts in earlier versions). It
 // refuses to follow symlinks: the sandbox can write to its home, and could use
 // them to lead the mount elsewhere on the host.
 func mkdirBelow(root, rel string) (string, error) {
 	path := root
 	for _, name := range strings.Split(rel, "/") {
 		path = filepath.Join(path, name)
-		err := os.Mkdir(path, 0o755)
-		if errors.Is(err, fs.ErrPermission) {
-			// Directories podman created for earlier mounts belong to the
-			// container's root, which only the user namespace gives access to.
-			_, err = podmanOutput("unshare", "mkdir", "--", path)
-		}
-		if err != nil && !errors.Is(err, fs.ErrExist) {
+		if err := os.Mkdir(path, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
 			return "", err
 		}
-		if fi, err := os.Lstat(path); err != nil {
+		fi, err := os.Lstat(path)
+		if err != nil {
 			return "", err
-		} else if !fi.IsDir() {
+		}
+		if !fi.IsDir() {
 			return "", fmt.Errorf("%s is in the way of the working directory: it is not a directory", path)
+		}
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Getuid() {
+			// Root in podman's user namespace is you outside it.
+			if _, err := podmanOutput("unshare", "chown", "-h", "0:0", "--", path); err != nil {
+				return "", err
+			}
 		}
 	}
 	return path, nil
