@@ -1,8 +1,8 @@
 # claude-sandbox egress allowlist: one extended regex per line, matched against
 # "host:port" of each HTTPS connection. Everything not listed is refused,
 # including all plain HTTP.
-# Apply changes by rebuilding claude-sandbox (go build); the proxy is rebuilt and
-# restarted on its next run. See refusals with `claude-sandbox logs`.
+# After a change, the proxy is rebuilt and restarted on the next run of
+# claude-sandbox. See refusals with `claude-sandbox logs`.
 # Anchor patterns (^...:443$) so "api.anthropic.com.evil.com" can't slip through.
 
 # --- Claude Code: required --------------------------------------------------

@@ -1,6 +1,6 @@
 # Arch packages installed in the sandbox image, one or more per line. Anything
-# after a # is ignored, as are blank lines. Apply changes by rebuilding
-# claude-sandbox (go build); the image is rebuilt on its next run.
+# after a # is ignored, as are blank lines. After a change, the image is
+# rebuilt on the next run of claude-sandbox.
 
 # Tools
 ca-certificates

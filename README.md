@@ -6,7 +6,8 @@ machine or the open internet.
 
 - **Only the current directory is mounted**, at the same path as on the host.
   Running it in your home directory, or any directory that contains it
-  (including `/`), is refused.
+  (including `/`), is refused, and so is any directory that would give the
+  sandbox access to its own configuration.
 - **Your real home is never mounted.** The sandbox gets its own persistent home
   at `~/.local/share/claude-sandbox/home` (or `$XDG_DATA_HOME/claude-sandbox/home`), so
   Claude Code's login and settings survive between runs.
@@ -34,10 +35,10 @@ Podman's default network. It resolves host names itself and only opens
 `CONNECT` tunnels to port 443 on hosts that match the allowlist.
 
 Both images are built from the files in [`config/`](config/), which are
-embedded into the `claude-sandbox` binary at build time. Each image and the proxy
-container are labelled with a hash of the files they were built from; when you
-rebuild `claude-sandbox` with changed files, the affected image is rebuilt and the
-proxy restarted on the next run.
+embedded into the `claude-sandbox` binary and copied to `~/.config/claude-sandbox`
+on the first run. Each image and the proxy container are labelled with a hash of
+the files they were built from; when you change your copies, the affected image
+is rebuilt and the proxy restarted on the next run.
 
 ## Requirements
 
@@ -82,7 +83,7 @@ as long as the hosts they update from are in the allowlist (for Claude Code,
 ### GPU and windows
 
 The sandbox has no GPU and no display by default. Two options, given before
-the command, add them:
+the command, add them (to always have them, see [Settings](#settings)):
 
 ```sh
 claude-sandbox --gpu --display
@@ -137,18 +138,51 @@ Both options give up some isolation, so only use them when you need them:
 | Plain HTTP through the proxy                | blocked   |
 | DNS lookup of `example.com`                 | blocked   |
 
+With the [firewall](#turning-off-the-firewall) off, it checks that the sandbox
+does have direct network access and DNS instead.
+
 ## Configuration
 
-All configuration lives in [`config/`](config/). After editing any of it, run
-`go build` again; the changes take effect on the next run.
+All configuration lives in `~/.config/claude-sandbox` (or
+`$XDG_CONFIG_HOME/claude-sandbox`). Changes take effect on the next run.
+
+`claude-sandbox` creates the files that are missing there from the defaults in
+[`config/`](config/), and never changes existing ones. To go back to a default,
+or to get the new one after updating `claude-sandbox`, delete your copy.
 
 | File                                                  | Purpose                                         |
 | ----------------------------------------------------- | ----------------------------------------------- |
-| [`config/allowlist`](config/allowlist)                | Domains the sandbox may reach over HTTPS        |
-| [`config/Containerfile`](config/Containerfile)        | The sandbox image (Arch Linux + Claude Code)    |
-| [`config/packages.txt`](config/packages.txt)          | Arch packages installed in the sandbox image    |
-| [`config/proxy.Containerfile`](config/proxy.Containerfile) | The proxy image (Alpine + tinyproxy)       |
-| [`config/tinyproxy.conf.tmpl`](config/tinyproxy.conf.tmpl) | tinyproxy configuration (Go template)      |
+| [`settings.conf`](config/settings.conf)               | Defaults for the command-line options           |
+| [`allowlist`](config/allowlist)                       | Domains the sandbox may reach over HTTPS        |
+| [`Containerfile`](config/Containerfile)               | The sandbox image (Arch Linux + Claude Code)    |
+| [`packages.txt`](config/packages.txt)                 | Arch packages installed in the sandbox image    |
+| [`proxy.Containerfile`](config/proxy.Containerfile)   | The proxy image (Alpine + tinyproxy)            |
+| [`tinyproxy.conf.tmpl`](config/tinyproxy.conf.tmpl)   | tinyproxy configuration (Go template)           |
+
+### Settings
+
+`settings.conf` holds one `key = value` per line; `#` starts a comment:
+
+```
+gpu = true
+```
+
+| Setting    | Default | For one run                     | Description                                 |
+| ---------- | ------- | ------------------------------- | ------------------------------------------- |
+| `gpu`      | `false` | `--gpu`, `--no-gpu`             | Pass the host's GPU through                 |
+| `display`  | `false` | `--display`, `--no-display`     | Let apps open windows on your desktop       |
+| `firewall` | `true`  | `--firewall`, `--no-firewall`   | Only allow HTTPS to the allowlisted domains |
+
+The options go before the command and override the file. A file with a mistake
+in it is an error: `claude-sandbox` won't run until you fix it.
+
+#### Turning off the firewall
+
+With `firewall = false` or `--no-firewall`, the sandbox is on Podman's default
+network, without the proxy: it can reach any host on the internet and your
+local network, on any port. Anything the sandbox can read, including your
+project and the Claude Code login in the sandbox home, can then be sent
+anywhere. `claude-sandbox` prints a reminder on each run with the firewall off.
 
 ### Allowing more domains
 
@@ -191,7 +225,7 @@ section out if you don't use it.
 
 The sandbox image is based on Arch Linux with git, ripgrep, neovim, Python and
 `base-devel`. Add the packages your projects need to
-[`config/packages.txt`](config/packages.txt), one per line; `#` starts a
+`packages.txt`, one per line; `#` starts a
 comment:
 
 ```
@@ -199,8 +233,7 @@ comment:
 go
 ```
 
-Anything that isn't a pacman package goes in
-[`config/Containerfile`](config/Containerfile).
+Anything that isn't a pacman package goes in `Containerfile`.
 
 ## Development
 
@@ -218,10 +251,10 @@ claude-sandbox clean
 ```
 
 The next run recreates them. The sandbox home, including your Claude Code
-login, is kept; to remove it as well:
+login, and your configuration are kept; to remove them as well:
 
 ```sh
-rm -rf ~/.local/share/claude-sandbox
+rm -rf ~/.local/share/claude-sandbox ~/.config/claude-sandbox
 ```
 
 ## License

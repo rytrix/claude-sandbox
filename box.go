@@ -9,14 +9,29 @@ import (
 )
 
 // checkWorkdir refuses to mount your home directory or anything that contains
-// it (incl. /). Symlinks are resolved first, so a path like /var/home is
-// refused too on systems where /home links to it.
+// it (incl. /), and anything that would let the sandbox edit its own config.
+// Symlinks are resolved first, so a path like /var/home is refused too on
+// systems where /home links to it.
 func checkWorkdir(c config) error {
-	dir, home := resolvePath(c.Workdir), resolvePath(c.Home)
-	if strings.HasPrefix(home+"/", strings.TrimSuffix(dir, "/")+"/") {
+	dir, configDir := resolvePath(c.Workdir), resolvePath(c.ConfigDir)
+	if contains(dir, resolvePath(c.Home)) {
 		return fmt.Errorf("refusing to mount %s (it contains your home directory)", c.Workdir)
 	}
+	if contains(dir, configDir) || contains(configDir, dir) {
+		return fmt.Errorf("refusing to mount %s (it would give the sandbox access to its own config in %s)", c.Workdir, c.ConfigDir)
+	}
+	// The config files can be symlinks too, e.g. into a dotfiles repository.
+	for _, name := range configNames() {
+		if file := resolvePath(filepath.Join(c.ConfigDir, name)); contains(dir, file) {
+			return fmt.Errorf("refusing to mount %s (it contains the sandbox's config file %s)", c.Workdir, file)
+		}
+	}
 	return nil
+}
+
+// contains reports whether path is dir or inside it. Both have to be resolved.
+func contains(dir, path string) bool {
+	return strings.HasPrefix(path+"/", strings.TrimSuffix(dir, "/")+"/")
 }
 
 // resolvePath returns p with all symlinks resolved, or just cleaned if it
@@ -32,7 +47,6 @@ func resolvePath(p string) string {
 func boxArgs(c config) []string {
 	args := []string{
 		"--hostname", "claude-sandbox",
-		"--network", netName,
 		"--userns=keep-id",
 		"--cap-drop=all",
 		"--security-opt", "no-new-privileges",
@@ -42,9 +56,6 @@ func boxArgs(c config) []string {
 		"-e", "HOME=" + c.Home,
 		"-e", "TERM=" + envOr("TERM", "xterm-256color"),
 		"-e", "COLORTERM=" + os.Getenv("COLORTERM"),
-		"-e", "HTTPS_PROXY=" + proxyURL, "-e", "https_proxy=" + proxyURL,
-		"-e", "HTTP_PROXY=" + proxyURL, "-e", "http_proxy=" + proxyURL,
-		"-e", "NO_PROXY=localhost,127.0.0.1", "-e", "no_proxy=localhost,127.0.0.1",
 		// Not CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC or DISABLE_TELEMETRY:
 		// they also turn off feature-flag fetching, which hides commands
 		// such as /usage.
@@ -53,7 +64,24 @@ func boxArgs(c config) []string {
 		"-v", c.Workdir + ":" + c.Workdir,
 		"-w", c.Workdir,
 	}
+	args = append(args, networkArgs(c.Options)...)
 	return append(args, c.Extra...)
+}
+
+// networkArgs returns the podman options that connect the sandbox to the
+// internal network and the proxy or, without the firewall, to podman's default
+// network.
+func networkArgs(opts options) []string {
+	if opts.NoFirewall {
+		// By default, podman copies the host's proxy variables.
+		return []string{"--network", "podman", "--http-proxy=false"}
+	}
+	return []string{
+		"--network", netName,
+		"-e", "HTTPS_PROXY=" + proxyURL, "-e", "https_proxy=" + proxyURL,
+		"-e", "HTTP_PROXY=" + proxyURL, "-e", "http_proxy=" + proxyURL,
+		"-e", "NO_PROXY=localhost,127.0.0.1", "-e", "no_proxy=localhost,127.0.0.1",
+	}
 }
 
 // optionArgs returns the podman options that --gpu and --display add.
@@ -145,7 +173,7 @@ func isTerminal(f *os.File) bool {
 // ---------------------------------------------------------------------------
 
 // selfTest starts a sandbox container and checks its network isolation from
-// inside it.
+// inside it or, without the firewall, that it has network access.
 func selfTest(c config) error {
 	// The container sleeps for a limited time, so --rm cleans it up even if
 	// claude-sandbox is interrupted before its own cleanup runs.
@@ -160,17 +188,26 @@ func selfTest(c config) error {
 	curl := func(args ...string) []string {
 		return append([]string{"curl", "-sS", "--max-time", "10", "-o", "/dev/null"}, args...)
 	}
-	checks := []struct {
+	type check struct {
 		wantReachable bool
 		desc          string
 		cmd           []string
-	}{
+	}
+	dns := []string{"timeout", "10", "getent", "hosts", "example.com"}
+	checks := []check{
 		{true, "api.anthropic.com through the proxy", curl("https://api.anthropic.com")},
 		{false, "example.com through the proxy", curl("https://example.com")},
 		{false, "example.com directly, bypassing the proxy", curl("--noproxy", "*", "https://example.com")},
 		// --fail, or curl counts the proxy's own 403 "Filtered" page as a success.
 		{false, "plain HTTP through the proxy", curl("--fail", "http://api.anthropic.com")},
-		{false, "DNS lookup of example.com", []string{"timeout", "10", "getent", "hosts", "example.com"}},
+		{false, "DNS lookup of example.com", dns},
+	}
+	if c.Options.NoFirewall {
+		checks = []check{
+			{true, "api.anthropic.com directly", curl("https://api.anthropic.com")},
+			{true, "example.com directly", curl("https://example.com")},
+			{true, "DNS lookup of example.com", dns},
+		}
 	}
 
 	failed := 0

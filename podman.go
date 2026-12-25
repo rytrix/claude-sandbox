@@ -51,13 +51,13 @@ func execPodman(args ...string) error {
 // Images, network, proxy
 // ---------------------------------------------------------------------------
 
-// hashLabel is the image and container label holding the hash of the embedded
+// hashLabel is the image and container label holding the hash of the config
 // files they were built from.
 const hashLabel = "claude-sandbox.files"
 
 type image struct {
 	Name  string
-	Files []string // the embedded files it is built from; the first is its Containerfile
+	Files []string // the config files it is built from; the first is its Containerfile
 }
 
 var (
@@ -65,7 +65,7 @@ var (
 	boxImage   = image{"localhost/claude-sandbox", []string{"Containerfile", "packages.txt"}}
 )
 
-// buildImage builds img from the embedded files, labelled with their hash.
+// buildImage builds img from the config files, labelled with their hash.
 func buildImage(c config, img image) error {
 	dir, err := os.MkdirTemp("", "claude-sandbox-build-")
 	if err != nil {
@@ -123,7 +123,7 @@ func stopProxy() {
 }
 
 // ensureProxy starts the proxy, or restarts it if it runs with an outdated
-// config (e.g. an allowlist from before claude-sandbox was rebuilt).
+// config (e.g. an allowlist from before you edited it).
 func ensureProxy(c config) error {
 	hash := filesHash(c.Files, proxyImage.Files)
 	out, err := podmanOutput("inspect", "-f", `{{.State.Running}} {{index .Config.Labels "`+hashLabel+`"}}`, proxyName)

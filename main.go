@@ -15,15 +15,18 @@
 //	claude-sandbox clean                  remove the containers, network and images
 //	claude-sandbox help                   show this help
 //
-// Options, given before the command (e.g. claude-sandbox --gpu --display shell):
+// Options, given before the command (e.g. claude-sandbox --gpu --display shell).
+// They override settings.conf; each has a --no- form that turns it off:
 //
 //	--gpu       pass the host's GPU through (/dev/dri, or NVIDIA's through CDI)
 //	--display   let apps in the sandbox open windows on your Wayland desktop
+//	--firewall  only allow HTTPS to the domains in the allowlist (the default)
 //
-// Config:  config/ in this repository (Containerfiles, allowlist, tinyproxy.conf),
+// Config:  ~/.config/claude-sandbox (settings.conf, allowlist, Containerfiles, ...),
 //
-//	embedded at build time. After editing it, rebuild claude-sandbox; the
-//	images are rebuilt and the proxy restarted on the next run.
+//	created with the defaults embedded from config/ in this repository.
+//	After editing it, the images are rebuilt and the proxy restarted as
+//	needed on the next run.
 //
 // Home:    ~/.local/share/claude-sandbox/home
 //
@@ -48,12 +51,14 @@ const (
 )
 
 type config struct {
-	Home    string   // your real home directory (never mounted)
-	BoxHome string   // the sandbox's persistent home, mounted at Home
-	Workdir string   // the current directory, mounted at the same path
-	Extra   []string // podman options for what --gpu and --display share
+	Home      string   // your real home directory (never mounted)
+	BoxHome   string   // the sandbox's persistent home, mounted at Home
+	Workdir   string   // the current directory, mounted at the same path
+	ConfigDir string   // where the config files are (never mounted)
+	Extra     []string // podman options for what --gpu and --display share
 
-	Files map[string][]byte // the embedded config files, rendered
+	Options options           // from settings.conf and the flags
+	Files   map[string][]byte // the config files, rendered
 }
 
 func loadConfig() (config, error) {
@@ -67,12 +72,25 @@ func loadConfig() (config, error) {
 	}
 	dataHome := envOr("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 
-	c := config{
-		Home:    home,
-		BoxHome: filepath.Join(dataHome, "claude-sandbox", "home"),
-		Workdir: workdir,
+	// Absolute, so that checkWorkdir can compare it.
+	configHome, err := filepath.Abs(envOr("XDG_CONFIG_HOME", filepath.Join(home, ".config")))
+	if err != nil {
+		return config{}, err
 	}
-	c.Files, err = loadFiles()
+
+	c := config{
+		Home:      home,
+		BoxHome:   filepath.Join(dataHome, "claude-sandbox", "home"),
+		Workdir:   workdir,
+		ConfigDir: filepath.Join(configHome, "claude-sandbox"),
+	}
+	if err := populateConfig(c.ConfigDir); err != nil {
+		return config{}, err
+	}
+	if c.Files, err = loadFiles(c.ConfigDir); err != nil {
+		return config{}, err
+	}
+	c.Options, err = parseSettings(filepath.Join(c.ConfigDir, "settings.conf"), c.Files["settings.conf"])
 	return c, err
 }
 
@@ -100,9 +118,16 @@ const usageText = `Usage:
   claude-sandbox clean                  remove the containers, network and images
   claude-sandbox help                   show this help
 
-Options, given before the command (e.g. claude-sandbox --gpu --display shell):
+Options, given before the command (e.g. claude-sandbox --gpu --display shell).
+They override settings.conf; each has a --no- form that turns it off:
   --gpu       pass the host's GPU through (/dev/dri, or NVIDIA's through CDI)
   --display   let apps in the sandbox open windows on your Wayland desktop
+  --firewall  only allow HTTPS to the domains in the allowlist (the default)
+
+Config:
+  The settings, allowlist and image files are in
+  $XDG_CONFIG_HOME/claude-sandbox (default ~/.config/claude-sandbox). Changes
+  take effect on the next run; missing files are created with the defaults.
 
 Info:
   Only the current directory gets mounted. The sandbox home is kept in
@@ -113,31 +138,9 @@ func usage() {
 	fmt.Print(usageText)
 }
 
-// options are the flags given before the command.
-type options struct {
-	GPU     bool // --gpu: pass the host's GPUs through
-	Display bool // --display: share the host's Wayland display
-}
-
-// parseOptions splits the options off the front of args. Everything from the
-// command on is left alone, since shell passes its args through to bash.
-func parseOptions(args []string) (options, []string) {
-	var opts options
-	for ; len(args) > 0; args = args[1:] {
-		switch args[0] {
-		case "--gpu":
-			opts.GPU = true
-		case "--display":
-			opts.Display = true
-		default:
-			return opts, args
-		}
-	}
-	return opts, args
-}
-
 func run(args []string) error {
-	opts, args := parseOptions(args)
+	flags := args
+	_, args = parseOptions(options{}, flags)
 	cmd := "shell"
 	if len(args) > 0 {
 		cmd = args[0]
@@ -158,6 +161,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	c.Options, _ = parseOptions(c.Options, flags)
 
 	switch cmd {
 	case "build":
@@ -184,8 +188,11 @@ func run(args []string) error {
 	if err := checkWorkdir(c); err != nil {
 		return err
 	}
-	if c.Extra, err = optionArgs(opts); err != nil {
+	if c.Extra, err = optionArgs(c.Options); err != nil {
 		return err
+	}
+	if c.Options.NoFirewall {
+		fmt.Fprintln(os.Stderr, "claude-sandbox: the firewall is off, the sandbox has unrestricted network access")
 	}
 	if err := prepare(c); err != nil {
 		return err
@@ -205,15 +212,20 @@ func run(args []string) error {
 }
 
 // prepare makes sure the box home, the images, the network and the proxy
-// exist and are up to date.
+// exist and are up to date. Without the firewall, the network and the proxy
+// aren't used.
 func prepare(c config) error {
 	if err := os.MkdirAll(c.BoxHome, 0o755); err != nil {
 		return err
 	}
-	for _, img := range []image{proxyImage, boxImage} {
-		if err := ensureImage(c, img); err != nil {
-			return err
-		}
+	if err := ensureImage(c, boxImage); err != nil {
+		return err
+	}
+	if c.Options.NoFirewall {
+		return nil
+	}
+	if err := ensureImage(c, proxyImage); err != nil {
+		return err
 	}
 	if err := ensureNetwork(); err != nil {
 		return err

@@ -1,5 +1,5 @@
 # The sandbox image. Arch packages go in packages.txt; add anything else here.
-# Then rebuild claude-sandbox (go build); the image is rebuilt on its next run.
+# After a change, the image is rebuilt on the next run of claude-sandbox.
 FROM docker.io/library/archlinux:latest
 
 # Install the packages listed in packages.txt in one transaction. sed strips

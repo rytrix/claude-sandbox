@@ -5,15 +5,19 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"text/template"
 )
 
-// configFS holds the files the images are built from. They are embedded at
-// build time, so to change them, edit config/ and rebuild claude-sandbox. Files
-// ending in .tmpl are rendered with templateData (e.g. {{.Subnet}}) and used
-// without the suffix.
+// configFS holds the default config files. They only serve to populate the
+// config directory, which is where they are read from at runtime. Files ending
+// in .tmpl are rendered with templateData (e.g. {{.Subnet}}) and used without
+// the suffix.
 //
 //go:embed config
 var configFS embed.FS
@@ -21,22 +25,59 @@ var configFS embed.FS
 // templateData holds the values the .tmpl files can use.
 var templateData = struct{ Subnet string }{subnet}
 
-// loadFiles returns the embedded files by name, with templates rendered.
-func loadFiles() (map[string][]byte, error) {
+// configNames returns the names of the config files.
+func configNames() []string {
 	entries, err := configFS.ReadDir("config")
 	if err != nil {
-		return nil, err
+		panic(err) // can't happen, the directory is embedded
 	}
-	files := make(map[string][]byte)
+	var names []string
 	for _, e := range entries {
-		data, err := configFS.ReadFile("config/" + e.Name())
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// populateConfig creates the config files that are missing from dir, with
+// their defaults. Existing files are never changed.
+func populateConfig(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for _, name := range configNames() {
+		data, err := configFS.ReadFile("config/" + name)
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(dir, name)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(data)
+		if err = errors.Join(err, f.Close()); err != nil {
+			os.Remove(path) // or the next run would take it for yours
+			return err
+		}
+	}
+	return nil
+}
+
+// loadFiles returns the config files in dir by name, with templates rendered.
+func loadFiles(dir string) (map[string][]byte, error) {
+	files := make(map[string][]byte)
+	for _, name := range configNames() {
+		path := filepath.Join(dir, name)
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
-		name := e.Name()
 		if base, ok := strings.CutSuffix(name, ".tmpl"); ok {
 			name = base
-			if data, err = render(e.Name(), data); err != nil {
+			if data, err = render(path, data); err != nil {
 				return nil, err
 			}
 		}
