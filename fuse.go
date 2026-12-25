@@ -87,7 +87,13 @@ func mkdirBelow(root, rel string) (string, error) {
 	path := root
 	for _, name := range strings.Split(rel, "/") {
 		path = filepath.Join(path, name)
-		if err := os.Mkdir(path, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+		err := os.Mkdir(path, 0o755)
+		if errors.Is(err, fs.ErrPermission) {
+			// Directories podman created for earlier mounts belong to the
+			// container's root, which only the user namespace gives access to.
+			_, err = podmanOutput("unshare", "mkdir", "--", path)
+		}
+		if err != nil && !errors.Is(err, fs.ErrExist) {
 			return "", err
 		}
 		if fi, err := os.Lstat(path); err != nil {
